@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kruk w Produkcji: Stabilne Wdrożenie</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f7f7f7;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        h1 { color: #333; margin-top: 30px; margin-bottom: 5px; }
+        p { color: #666; margin-bottom: 20px; }
+        
+        #gameContainer {
+            position: relative;
+            width: 600px;
+            height: 150px;
+            background-color: #fff;
+            border-bottom: 2px solid #535353;
+            overflow: hidden;
+        }
+        
+        #crow {
+            position: absolute;
+            bottom: -12px;
+            left: 50px;
+            width: 60px;
+            height: 60px;
+            background-image: url('kruk_stoi.png');
+            background-size: contain;
+            background-repeat: no-repeat;
+            z-index: 5;
+            mix-blend-mode: multiply;
+        }
+        
+        .obstacle { position: absolute; }
+        
+        /* NOWE STYLE: Kontener dla drzewek (lasu) */
+        .low-obstacle {
+            bottom: 0;
+            height: 45px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: flex-start;
+        }
+        
+        /* Pojedyncze, powtarzalne drzewko z właściwymi kolorami */
+        .tree-element {
+            width: 22px;
+            height: 45px;
+            position: relative;
+            /* Zielona korona na górze (wykorzystujemy clip-path poniżej, aby nadać kształt igliwia), 
+               a brązowy pńek widoczny tylko na samym dole */
+            background: 
+                linear-gradient(to bottom, #2ecc71, #27ae60) no-repeat center top / 100% 37px,
+                linear-gradient(to bottom, #8a6d3b, #6e542c) no-repeat center bottom / 6px 8px;
+            /* Wycinamy kształt zgrabnej choinki z wyraźnymi stopniami i pniem */
+            clip-path: polygon(
+                50% 0%, 100% 25%, 75% 25%, 100% 55%, 70% 55%, 90% 82%, 
+                63% 82%, 63% 100%, 37% 100%, 37% 82%, 10% 82%, 30% 55%, 
+                0% 55%, 25% 25%, 0% 25%
+            );
+        }
+        /* Zmniejszenie środkowego drzewka w kępie trzech */
+        /* Zmniejszenie środkowego drzewka + reset pozycji do ściskania */
+        .tree-element.small-tree {
+            transform: scale(0.7); /* Jeszcze kapkę mniejsze (70% bazy) */
+            transform-origin: bottom center;
+            margin-left: -10px !important; /* Mocniejsze ściśnięcie z lewej */
+            margin-right: -2px;            /* Pozwala prawemu drzewku podejść bliżej */
+        }
+
+        /* Szerokości kontenerów dopasowane tak, by mieściły odpowiednią liczbę drzewek */
+        .cactus-single { width: 22px; }
+        .cactus-double { width: 44px; }
+        .cactus-triple { width: 66px; display: flex; }
+        /* Specjalna klasa dla środkowego drzewka w potrójnej kombinacji */
+        .tree-obstacle.small-tree {
+            height: 35px !important; /* Niższe niż standardowe drzewko (np. standard ma 45px-50px) */
+            width: 22px !important;  /* Odpowiednio węższe, by łatwiej było między nie wskoczyć */
+            transform: scale(0.85);   /* Proporcjonalne zmniejszenie całej grafiki wektorowej/pikselowej */
+            transform-origin: bottom center;
+        }
+        
+/* Kontener dla orła - precyzyjnie określający jego fizyczny obszar kolizji */
+/* Orzeł - większa, dopasowana wielkością do kruka przeszkoda górna */
+        .eagle-obstacle {
+            position: absolute;
+            bottom: 50px; /* Obniżone z 65px na 50px, aby większe skrzydła mieściły się w oknie gry */
+            width: 75px;  /* Zwiększona szerokość (skrzydła) */
+            height: 45px; /* Zwiększona wysokość (podobna do kruka) */
+            background-repeat: no-repeat;
+            background-position: center;
+            background-size: contain;
+            /* Zwiększony widok wektora (viewBox 75 45) i przeskalowane figury wewnątrz */
+            background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 75 45'><ellipse cx='42' cy='25' rx='19' ry='10' fill='%233a2518'/><ellipse cx='39' cy='20' rx='8' ry='15' transform='rotate(-30 39 20)' fill='%232b1b11'/><ellipse cx='46' cy='20' rx='7' ry='16' transform='rotate(30 46 20)' fill='%233a2518'/><polygon points='23,25 9,22 23,19' fill='%23ffffff'/><polygon points='11,24 2,24 9,21' fill='%23ffd700'/><polygon points='61,22 75,19 72,28 61,26' fill='%233a2518'/><circle cx='17' cy='22' r='1.5' fill='%23000000'/></svg>");
+            
+            filter: drop-shadow(0px 2px 3px rgba(0,0,0,0.2));
+        }
+
+        /* Czyszczenie spuścizny po dawnych wersjach */
+        .eagle-obstacle::before,
+        .eagle-obstacle::after {
+            content: none !important;
+            display: none !important;
+        }
+
+
+        /* Styl dla człowieka */
+        .human-obstacle {
+            bottom: 0;
+            height: 45px;
+            width: 20px;
+            background: none;
+        }
+        .human-obstacle::before {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: 
+                linear-gradient(#2c3e50, #2c3e50) no-repeat center 4px / 16px 3px,
+                linear-gradient(#e67e22, #e67e22) no-repeat center 7px / 10px 8px,
+                linear-gradient(#9b59b6, #8e44ad) no-repeat center 15px / 16px 20px,
+                linear-gradient(#34495e, #34495e) no-repeat center 35px / 12px 10px;
+            border-radius: 4px 4px 0 0;
+        }
+
+        /* Animacja wyskakującego banknotu */
+        .money-effect {
+            position: absolute;
+            font-weight: bold;
+            color: #2ecc71;
+            font-size: 16px;
+            animation: floatUp 0.6s ease-out forwards;
+            z-index: 6;
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-40px); opacity: 0; }
+        }
+        
+        #score { position: absolute; top: 10px; right: 10px; font-size: 20px; font-weight: bold; color: #535353; }
+        #messageText {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 22px; font-weight: bold; color: #535353;
+            text-align: center; z-index: 10;
+        }
+        /* Styl dla instrukcji pod polem gry */
+        .game-instructions {
+            width: 600px;             /* Szerokość dopasowana do Twojego pola gry */
+            margin: 20px auto 0 auto; /* Wyśrodkowanie i odstep 20px od dolnej krawędzi gry */
+            padding: 15px;
+            background-color: #f9f9f9;/* Jasne, neutralne tło */
+            border: 2px solid #3a2518;/* Estetyczna ramka w kolorze elementów gry */
+            border-radius: 8px;       /* Zaokrąglone rogi */
+            font-family: 'Arial', sans-serif;
+            color: #333;
+        }
+
+        .game-instructions h3 {
+            margin-top: 0;
+            color: #3a2518;
+            border-bottom: 1px solid #3a2518;
+            padding-bottom: 5px;
+            font-size: 18px;
+        }
+
+        .game-instructions ul {
+            list-style-type: none;    /* Usuwamy domyślne kropki z listy */
+            padding-left: 0;
+            margin-bottom: 0;
+        }
+
+        .game-instructions li {
+            margin-bottom: 8px;       /* Odstępy między linijkami instrukcji */
+            font-size: 14px;
+            line-height: 1.4;
+        }
+
+        .game-instructions li:last-child {
+            margin-bottom: 0;         /* Reset marginesu dla ostatniego elementu */
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Kruk Chasing the Deadline</h1>
+    <p><strong>Spacja</strong> = Wznoszenie | <strong>Strzałka w dół</strong> = Nurkowanie</p>
+
+    <div id="gameContainer">
+        <div id="score">0</div>
+        <div id="messageText">NACIŚNIJ SPACJĘ, BY ROZPOCZĄĆ</div>
+        <div id="crow"></div>
+    </div>
+
+    <script>
+        const crow = document.getElementById('crow');
+        const gameContainer = document.getElementById('gameContainer');
+        const scoreDisplay = document.getElementById('score');
+        const messageText = document.getElementById('messageText');
+
+        let isJumping = false;
+        let isDucking = false;
+        let gameStarted = false;
+        let isGameOver = false;
+        let position = 0;
+        let score = 0;
+        let currentFrame = 1;
+        let obstacleTimeout = null;
+        let animationInterval = null;
+        let activeTimers = [];
+        let velocity = 0; 
+        let flightLevel = -8; // Domyślna pozycja na ziemi przed startem
+
+        let gameSpeed = 4;   
+        const maxSpeed = 9;  
+
+        function increaseDifficulty() {
+            if (gameSpeed < maxSpeed) {
+                gameSpeed += 0.05; 
+            }
+        }
+
+        function startAnimation() {
+            clearInterval(animationInterval);
+            animationInterval = setInterval(function() {
+                if (gameStarted && !isGameOver && !isDucking && !isJumping) {
+                    if (currentFrame === 1) {
+                        crow.style.backgroundImage = "url('kruk_lot2.png')";
+                        currentFrame = 2;
+                    } else {
+                        crow.style.backgroundImage = "url('kruk_lot1.png')";
+                        currentFrame = 1;
+                    }
+                }
+            }, 150);
+        }
+
+        document.addEventListener('keydown', function (event) {
+            // OBSŁUGA RESTARTU: Jeśli gra jest zakończona, spacja lub strzałka w górę ją restartuje
+            if (isGameOver) {
+                if (event.code === 'Space' || event.code === 'ArrowUp' || event.code === 'KeyW') {
+                    resetGame();
+                }
+                return; // Blokujemy dalsze akcje (np. kucanie) podczas ekranu GameOver
+            }
+
+            // OBSŁUGA STARTU I SKOKU
+            if (event.code === 'Space' || event.code === 'ArrowUp' || event.code === 'KeyW') {
+                if (!gameStarted) {
+                    startGame();
+                } else if (!isJumping && !isDucking) {
+                    jump();
+                }
+            }
+
+            // OBSŁUGA KUCONEGO LOTU
+            if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+                if (gameStarted && !isJumping && !isDucking) {
+                    isDucking = true;
+                    crow.style.height = '40px'; 
+                    crow.style.bottom = '0px';  
+                    crow.style.backgroundImage = "url('kruk_kuca.png')"; 
+                }
+            }
+        });
+
+        document.addEventListener('keyup', function (event) {
+            if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+                if (isDucking && !isGameOver && gameStarted) {
+                    isDucking = false;
+                    crow.style.height = '60px'; // Przywracamy normalną wysokość kruka
+                    
+                    // POPRAWKA: Zamiast na sztywno na dół, kruk wraca do ustalonego lotu
+                    crow.style.bottom = flightLevel + 'px'; 
+                    
+                    if (!isJumping) {
+                        // Przywracamy grafikę machania skrzydłami w locie, jeśli nie skacze
+                        crow.style.backgroundImage = "url('kruk_leci1.png')"; 
+                    }
+                }
+            }
+        });
+        function jump() {
+            isJumping = true;
+            velocity = 11.8; 
+            const gravity = 0.6;
+
+            let timerId = setInterval(function () {
+                if (isGameOver || !gameStarted) { clearInterval(timerId); return; }
+
+                velocity -= gravity;
+                position += velocity;
+
+                if (position <= 0) {
+                    clearInterval(timerId);
+                    position = 0;
+                    crow.style.bottom = flightLevel + 'px'; // Ląduje na wysokości lotu
+                    isJumping = false;
+                    return;
+                }
+
+                if (!isDucking) {
+                    // Skok zaczyna się od poziomu lotu
+                    crow.style.bottom = (position + flightLevel) + 'px'; 
+                }
+            }, 20); 
+            activeTimers.push(timerId); // upewnij się, że ten timer ląduje w tablicy
+        }
+
+        function spawnMoneyEffect(x, y) {
+            const money = document.createElement('div');
+            money.classList.add('money-effect');
+            money.innerText = "+1$";
+            money.style.left = x + 'px';
+            money.style.bottom = y + 'px';
+            gameContainer.appendChild(money);
+            setTimeout(() => money.remove(), 600);
+        }
+
+        // Pomocnicza funkcja dodająca fizyczne drzewka do kontenera przeszkody
+        function appendTrees(container, count) {
+            for (let i = 0; i < count; i++) {
+                const tree = document.createElement('div');
+                tree.classList.add('tree-element');
+                container.appendChild(tree);
+            }
+        }
+
+        function generateObstacles() {
+                    if (isGameOver || !gameStarted) return;
+                    
+                    let obstaclePosition = 600;
+                    const obstacle = document.createElement('div');
+                    obstacle.classList.add('obstacle');
+                    
+                    // SYSTEM WAGOWY: Losujemy liczbę od 0 do 9
+                    const randomChance = Math.floor(Math.random() * 10);
+                    let obstacleWidth = 25;
+                    let obstacleKind = 'cactus'; 
+
+                    if (randomChance >= 5 && randomChance <= 8) { // Orzeł (40% szans)
+                        obstacle.classList.add('eagle-obstacle');
+                        obstacleWidth = 75; 
+                        obstacleKind = 'eagle';
+                    } else if (randomChance >= 0 && randomChance <= 4) { // Drzewka (50% szans)
+                        obstacle.classList.add('low-obstacle');
+                        obstacleKind = 'cactus';
+                        const cactusType = Math.floor(Math.random() * 3);
+                        
+                        if (cactusType === 0) { 
+                            obstacle.classList.add('cactus-single'); 
+                            obstacleWidth = 22; 
+                            // 1 drzewko
+                            const tree = document.createElement('div');
+                            tree.classList.add('tree-element');
+                            obstacle.appendChild(tree);
+                        }
+                        else if (cactusType === 1) { 
+                            obstacle.classList.add('cactus-double'); 
+                            obstacleWidth = 44; 
+                            // 2 drzewka
+                            for (let i = 0; i < 2; i++) {
+                                const tree = document.createElement('div');
+                                tree.classList.add('tree-element');
+                                obstacle.appendChild(tree);
+                            }
+                        }
+                        else { 
+                            obstacle.classList.add('cactus-triple'); 
+                            obstacleWidth = 50; // Zmniejszamy całkowitą strefę kolizji z 66 na 50!
+                            
+                            // 3 drzewka (ŚRODKOWE MNIEJSZE I ŚCIŚNIĘTE)
+                            for (let i = 0; i < 3; i++) {
+                                const tree = document.createElement('div');
+                                tree.classList.add('tree-element');
+                                
+                                // Ściskanie: dodajemy ujemny margines, żeby drzewka na siebie nachodziły
+                                if (i > 0) {
+                                    tree.style.marginLeft = '-8px'; // Drugie i trzecie drzewko przysuwają się w lewo
+                                }
+                                
+                                if (i === 1) {
+                                    tree.classList.add('small-tree');
+                                }
+                                
+                                obstacle.appendChild(tree);
+                            }
+                        }
+                    } else { // Człowiek (10% szans)
+                        obstacle.classList.add('human-obstacle');
+                        obstacleWidth = 20;
+                        obstacleKind = 'human';
+                    }
+                    
+                    gameContainer.appendChild(obstacle);
+                    obstacle.style.left = obstaclePosition + 'px';
+
+                    let timerId = setInterval(function () {
+                        if (!gameStarted || isGameOver) { clearInterval(timerId); return; }
+
+                        let crowBottom = position;
+                        let crowTop = position + (isDucking ? 50 : 60); 
+
+                        if (obstaclePosition < 110 && (obstaclePosition + obstacleWidth) > 50) {
+                            if (obstacleKind === 'eagle') {
+                                if (crowTop > 50) { clearInterval(timerId); gameOver(); }
+                            } else if (obstacleKind === 'cactus') {
+                                if (crowBottom < 45) { clearInterval(timerId); gameOver(); }
+                            } else if (obstacleKind === 'human') {
+                                if (crowBottom >= 25) { 
+                                    clearInterval(timerId);
+                                    spawnMoneyEffect(obstaclePosition, 50);
+                                    if (gameContainer.contains(obstacle)) obstacle.remove();
+                                    
+                                    score += 2; 
+                                    scoreDisplay.innerHTML = score;
+                                    
+                                    increaseDifficulty();
+                                    increaseDifficulty();
+                                    
+                                    velocity = 6; 
+                                    return;
+                                } else {
+                                    clearInterval(timerId);
+                                    gameOver();
+                                }
+                            }
+                        }
+
+                        obstaclePosition -= gameSpeed; 
+                        obstacle.style.left = obstaclePosition + 'px';
+
+                        if (obstaclePosition < -80) { 
+                            clearInterval(timerId);
+                            if (gameContainer.contains(obstacle)) gameContainer.removeChild(obstacle);
+                            if (!isGameOver) {
+                                score++;
+                                scoreDisplay.innerHTML = score;
+                                increaseDifficulty(); 
+                            }
+                        }
+                    }, 20);
+
+                    activeTimers.push(timerId);
+                    
+                    let baseTime = Math.random() * 2000 + 1500;
+                    let dynamicTime = baseTime * (4 / gameSpeed); 
+                    obstacleTimeout = setTimeout(generateObstacles, dynamicTime);
+                }
+
+        function startGame() {
+            gameStarted = true;
+            flightLevel = 12; // W locie kruk unosi się wyżej!
+            crow.style.bottom = flightLevel + 'px'; 
+            messageText.style.display = 'none';
+            startAnimation();
+            generateObstacles();
+        }
+
+        function gameOver() {
+            isGameOver = true;
+            clearInterval(animationInterval);
+            clearTimeout(obstacleTimeout);
+            activeTimers.forEach(clearInterval);
+            activeTimers = [];
+            crow.style.backgroundImage = "url('kruk_smierc.png')";
+            crow.style.height = '60px'; 
+            position = 0; 
+            crow.style.bottom = '-18px'; 
+            messageText.innerHTML = "KONIEC GRY!<br><span style='font-size:14px;'>Naciśnij Spację, aby spróbować ponownie</span>";
+            messageText.style.display = 'block';
+        }
+
+        function resetGame() {
+            isGameOver = false; gameStarted = false;
+            clearInterval(animationInterval); clearTimeout(obstacleTimeout);
+            activeTimers.forEach(clearInterval); activeTimers = [];
+            score = 0; scoreDisplay.innerHTML = score;
+            position = 0; 
+            flightLevel = -8; // Resetujemy wysokość do stania
+            crow.style.bottom = flightLevel + 'px'; 
+            crow.style.height = '60px';
+            isDucking = false; isJumping = false; currentFrame = 1;
+            gameSpeed = 4; 
+            crow.style.backgroundImage = "url('kruk_stoi.png')";
+            messageText.innerHTML = "NACIŚNIJ SPACJĘ, ABY ZACZĄĆ";
+            document.querySelectorAll('.obstacle').forEach(obs => obs.remove());
+        }
+    </script>
+   <!-- Twój obecny kontener gry (przykładowa nazwa) -->
+    <div id="game-container">
+        <!-- tutaj są elementy gry, kruk, punkty itp. -->
+    </div>
+
+    <!-- NOWA SEKCJA: Instrukcja tekstowa umieszczona POD grą -->
+    <div class="game-instructions">
+        <h3>Podręcznik Lotu Kruka</h3>
+        <ul>
+        <li><strong>Spacja / Strzałka w górę (W):</strong> Wykonaj dynamiczny wzlot (wznoszenie), aby przelecieć nad przeszkodami naziemnymi. Użyj spacji, by skoczyć na dłużników i przechwycić ich pieniądze. Jeśli gra jeszcze się nie rozpoczęła, ten klawisz wybija ptaka w powietrze.</li>
+        <li><strong>Strzałka w dół (S):</strong> Przejdź w lot nurkowy (gwałtowne obniżenie pułapu), aby przemknąć pod nadlatującymi drapieżnikami.</li>
+        <li><strong>Cel misji:</strong> Utrzymuj bezpieczny pułap, unikaj zderzeń z koronami drzew oraz agresywnymi orłami, atakuj dłużników i leć po jak najwyższy wynik!</li>
+        </ul>
+    </div> 
+</body>
+</html>
