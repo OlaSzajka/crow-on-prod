@@ -291,6 +291,48 @@
                 }
             }
         });
+        // OBSŁUGA STEROWANIA DOTYKOWEGO (DLA SMARTFONÓW)
+        document.addEventListener('touchstart', function (event) {
+            if (isGameOver) {
+                resetGame();
+                return;
+            }
+
+            // Sprawdzamy, w które miejsce ekranu kliknął użytkownik
+            const touchY = event.touches[0].clientY;
+            const screenHeight = window.innerHeight;
+
+            if (touchY < screenHeight / 2) {
+                // KLIKNIĘCIE W GÓRNEJ POŁOWIE -> WZLOT
+                if (!gameStarted) {
+                    startGame();
+                } else if (!isJumping && !isDucking) {
+                    jump();
+                }
+            } else {
+                // KLIKNIĘCIE W DOLNEJ POŁOWIE -> NURKOWANIE
+                if (gameStarted && !isJumping && !isDucking) {
+                    isDucking = true;
+                    crow.style.height = '40px'; 
+                    crow.style.bottom = '0px';  
+                    crow.style.backgroundImage = "url('kruk_kuca.png')"; 
+                }
+            }
+        });
+
+        // Puszczenie palca z ekranu (odpowiednik keyup - kończymy nurkowanie)
+        document.addEventListener('touchend', function () {
+            if (isDucking && !isGameOver && gameStarted) {
+                isDucking = false;
+                crow.style.height = '60px'; 
+                crow.style.bottom = flightLevel + 'px'; 
+                
+                if (!isJumping) {
+                    crow.style.backgroundImage = "url('kruk_leci1.png')"; 
+                }
+            }
+        });
+
         function jump() {
             isJumping = true;
             velocity = 11.8; 
@@ -509,6 +551,7 @@
         <ul>
         <li><strong>Spacja / Strzałka w górę (W):</strong> Wykonaj dynamiczny wzlot (wznoszenie), aby przelecieć nad przeszkodami naziemnymi. Użyj spacji, by skoczyć na dłużników i przechwycić ich pieniądze. Jeśli gra jeszcze się nie rozpoczęła, ten klawisz wybija ptaka w powietrze.</li>
         <li><strong>Strzałka w dół (S):</strong> Przejdź w lot nurkowy (gwałtowne obniżenie pułapu), aby przemknąć pod nadlatującymi drapieżnikami.</li>
+        <li><strong>Mobilka - Tylko widok Landscape!:</strong> Dotknij górnej połowy ekranu, aby wznieść się w górę. Dotknij dolnej połowy ekranu, aby zanurkować.</li>
         <li><strong>Cel misji:</strong> Utrzymuj bezpieczny pułap, unikaj zderzeń z koronami drzew oraz agresywnymi orłami, atakuj dłużników i leć po jak najwyższy wynik!</li>
         </ul>
     </div> 
